@@ -8,44 +8,79 @@ Git may inspect that submodule using a child Git process, which can read the
 nested repository's configuration and execute attacker-controlled commands.
 Disabling a few Git configuration options is not a reliable isolation boundary.
 
-This tool uses libgit2 to scan the entire worktree, write raw blobs, and rebuild
-the index. It skips any directory containing a `.git` file or directory, never
-enters `.git` metadata, and removes existing gitlinks. It does not invoke Git
-or apply attributes, filters, hooks, or fsmonitor. Git ignore rules are used for
-untracked files; tracked files are still staged even if ignored. It stages
-additions, changes, deletions, symlinks, executable bits, and file/directory
-replacements. The index is written only after the scan succeeds.
+This tool uses [libgit2](https://libgit2.org/) to scan the entire worktree,
+write raw blobs, and rebuild the index. It stages additions, changes,
+deletions, symlinks, executable bits, and file/directory replacements. The
+index is written only after the whole scan succeeds.
 
-## Build and use
+## Usage
 
-Requires a POSIX system, a C compiler, `make`, `pkg-config`, and libgit2
-development headers (for example, `libgit2-dev` on Debian/Ubuntu).
-
-```sh
-make
-cd /path/to/trusted/repository
-/path/to/git-add-all-safe/git-add-all-safe
+```
+git-add-all-safe [--include-nested-repos] [--remove-gitlinks]
 ```
 
-Run `make test` from this project directory; tests also require Git and Bash.
+Run it inside the trusted repository, in place of `git add --all`. It takes no
+paths: it always stages the whole worktree.
 
-## Important differences and boundaries
+A nested repository is a directory below the worktree root that contains a
+`.git` file or directory. By default its new files are not staged. Files in it
+that are already tracked stay tracked, including changes and deletions.
 
-- This is not a complete replacement for Git's index features. It rebuilds the
-  index and does not preserve conflict stages, intent-to-add, skip-worktree,
-  assume-unchanged, or other index flags. Existing gitlinks are **removed**;
-  nested repositories are skipped entirely.
-- Blob contents are staged exactly as they appear on disk. In particular,
-  `.gitattributes` filters, Git LFS, `working-tree-encoding`, and line-ending
-  conversions are not applied.
-- Run from the intended, trusted parent repository, not from inside an
-  untrusted nested repository. The parent repository's configuration and
-  object database are assumed trusted. Support for repository/index formats
-  depends on the installed libgit2; unsupported formats fail.
-- The worktree and index must not be modified concurrently while this runs.
-  Stopping concurrent writers is necessary for a consistent snapshot and to
-  prevent index updates from being overwritten. Filesystem access errors
-  abort the operation; already-written, unreferenced blobs may remain.
-- The tool deliberately never follows worktree symlinks and does not stage
-  special files such as sockets or FIFOs. Later Git operations are outside this
-  tool's security boundary and must be secured separately.
+- `--include-nested-repos` also stages the new files of nested repositories, as
+  plain files. `.git` itself is never staged.
+- `--remove-gitlinks` removes gitlinks (submodules) from the index. Without it,
+  they are kept as they are.
+
+**If you run `git commit`, `git merge` or `git status` afterwards on untrusted
+files, use `--remove-gitlinks`.** For a gitlink, those commands look into the
+nested repository and can run the commands configured there.
+
+Warnings are written to standard error and do not change the exit code, which
+is 0 on success, 1 on failure, and 2 for wrong arguments.
+
+## Differences from `git add --all`
+
+- Nested repositories and gitlinks are handled as described above. Gitlinks are
+  never added or updated.
+- Blob contents are staged exactly as they appear on disk. `.gitattributes`
+  filters, Git LFS, `working-tree-encoding`, and line-ending conversions are
+  not applied.
+- The index is rebuilt. Intent-to-add, skip-worktree, assume-unchanged and
+  other index flags are not preserved. Merge conflicts are resolved with the
+  file in the worktree.
+- A `.gitignore` that is not a regular file (for example a FIFO, a symlink or a
+  directory) is not opened. New files in its directory and below are not
+  staged, and a warning is printed.
+- Ignore rules are matched by libgit2, which ignores some files that Git does
+  not. These files are **silently left out**:
+  - a `!` rule without wildcards that overrides a rule from another file, such
+    as `!keep.log` in a subdirectory when the root `.gitignore` has `*.log`;
+  - a symlink to a directory that matches a rule for directories, such as
+    `link/`.
+
+## Boundaries
+
+- The parent repository's configuration, ignore files outside the worktree, and
+  object database are trusted. Run from the intended parent repository, not
+  from inside an untrusted nested repository.
+- The worktree and index should not be modified while this runs. A program that
+  replaces a `.gitignore` with a FIFO at just the wrong moment can make the
+  tool hang, leaving the index unchanged. **Callers should set a time limit.**
+- Filesystem errors abort the operation; unreferenced blobs may remain.
+- The tool does not read through symlinks, and does not stage special files such as
+  sockets or FIFOs. Later Git operations are outside its security boundary.
+
+## Building
+
+Requires [Zig](https://ziglang.org/) 0.17.1. libgit2 is downloaded and compiled
+as part of the build, without HTTPS or SSH support.
+
+```sh
+zig build -Doptimize=ReleaseSafe
+```
+
+The result is a statically linked Linux binary,
+`zig-out/bin/git-add-all-safe`. To build for another architecture, add for
+example `-Dtarget=x86_64-linux-musl`.
+
+`zig build test` also requires `git`, `strace`, `mkfifo` and `nm`.
