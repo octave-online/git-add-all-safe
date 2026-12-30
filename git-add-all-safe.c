@@ -166,7 +166,7 @@ int main(int argc, char **argv)
 {
 	git_config *config = NULL;
 	const char *workdir, *index_path;
-	int fd, result = 1;
+	int fd, config_result, result = 1;
 	(void)argv;
 	if (argc != 1) {
 		fprintf(stderr, "usage: git-add-all-safe\n");
@@ -181,8 +181,10 @@ int main(int argc, char **argv)
 	if (!index_path || git_index_open(&index_old, index_path) < 0) { fail("read index"); goto done; }
 	if (git_repository_odb(&odb, repo) < 0) { fail("open object database"); goto done; }
 	if (git_repository_config(&config, repo) < 0) { fail("open config"); goto done; }
-	if (git_config_get_bool(&filemode, config, "core.filemode") == GIT_ENOTFOUND)
+	config_result = git_config_get_bool(&filemode, config, "core.filemode");
+	if (config_result == GIT_ENOTFOUND)
 		filemode = 1;
+	else if (config_result < 0) { fail("read core.filemode"); goto done; }
 	git_error_clear();
 	if (git_index_clear(index_out) < 0) { fail("clear index"); goto done; }
 	fd = open(workdir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);

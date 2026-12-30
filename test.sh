@@ -16,8 +16,9 @@ mkdir nested
 g -C nested init -q
 g -C nested config user.email test@example.invalid
 g -C nested config user.name test
-printf 'nested\n' > nested/file
-g -C nested add file
+printf '*.txt filter=m\n' > nested/.gitattributes
+printf 'nested\n' > nested/file.txt
+g -C nested add .gitattributes file.txt
 g -C nested commit -qm nested
 oid="$(g -C nested rev-parse HEAD)"
 g update-index --add --cacheinfo "160000,$oid,nested"
@@ -25,9 +26,11 @@ g update-index --add --cacheinfo "160000,$oid,nested"
 printf 'old\n' > swap
 mkdir to-file
 printf 'old\n' > to-file/child
+mkdir tracked-dir
+printf 'old\n' > tracked-dir/file
 printf 'old\n' > deleted
 printf 'old\n' > 'tracked ignored'
-g add swap to-file/child deleted 'tracked ignored'
+g add swap to-file/child deleted 'tracked ignored' tracked-dir/file
 g commit -qm initial
 
 rm swap deleted to-file/child
@@ -36,7 +39,8 @@ mkdir swap
 printf 'new\n' > 'swap/file with spaces'
 printf 'replacement\n' > to-file
 printf 'modified\n' > 'tracked ignored'
-printf 'tracked ignored\nignored/\n*.skip\n' > .gitignore
+printf 'modified\n' > tracked-dir/file
+printf 'tracked ignored\ntracked-dir/\nignored/\n*.skip\n' > .gitignore
 mkdir ignored
 printf 'ignored\n' > ignored/file
 printf 'ignored\n' > new.skip
@@ -49,7 +53,7 @@ chmod +x executable
 mkdir nested-file
 printf 'gitdir: /does/not/exist\n' > nested-file/.git
 printf 'not staged\n' > nested-file/payload
-printf 'nested attributes\n' > nested/.gitattributes
+printf 'modified\n' > nested/file.txt
 cat >> nested/.git/config <<EOF
 [core]
 	fsmonitor = touch "$tmp/nested-fsmonitor"
@@ -70,7 +74,7 @@ chmod +x "$tmp/hooks/pre-commit"
 
 "$tool"
 printf '%s\0' .gitattributes .gitignore executable $'line\nbreak' link \
-	'new file.txt' 'swap/file with spaces' to-file 'tracked ignored' | sort -z > "$tmp/expected"
+	'new file.txt' 'swap/file with spaces' to-file tracked-dir/file 'tracked ignored' | sort -z > "$tmp/expected"
 g ls-files -z | sort -z > "$tmp/actual"
 cmp "$tmp/expected" "$tmp/actual"
 test "$(g ls-files --stage -- executable | cut -d' ' -f1)" = 100755
@@ -86,4 +90,13 @@ g ls-files --stage -z > "$tmp/first-index"
 (cd swap && "$tool")
 g ls-files --stage -z > "$tmp/second-index"
 cmp "$tmp/first-index" "$tmp/second-index"
+printf 'new content\n' > to-file
+touch .git/index.lock
+if "$tool" 2>/dev/null; then
+	echo "expected a locked index to fail" >&2
+	exit 1
+fi
+rm .git/index.lock
+g ls-files --stage -z > "$tmp/locked-index"
+cmp "$tmp/second-index" "$tmp/locked-index"
 echo "All tests passed."
