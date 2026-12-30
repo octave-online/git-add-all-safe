@@ -38,6 +38,19 @@ nested repository and can run the commands configured there.
 Warnings are written to standard error and do not change the exit code, which
 is 0 on success, 1 on failure, and 2 for wrong arguments.
 
+## Installing
+
+Each [release](https://github.com/octave-online/git-add-all-safe/releases) has
+statically linked Linux binaries for x86_64 and aarch64 and a `SHA256SUMS`
+file. With the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh release download v0.1.0 --repo octave-online/git-add-all-safe \
+    --pattern "*-$(uname -m)-linux.tar.gz" --pattern SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+tar xzf git-add-all-safe-*.tar.gz
+```
+
 ## Differences from `git add --all`
 
 - Nested repositories and gitlinks are handled as described above. Gitlinks are
@@ -84,3 +97,11 @@ The result is a statically linked Linux binary,
 example `-Dtarget=x86_64-linux-musl`.
 
 `zig build test` also requires `git`, `strace`, `mkfifo` and `nm`.
+
+## Releasing
+
+1. Set `.version` in `build.zig.zon` and merge it.
+2. Push a tag `vX.Y.Z` with that version, or `vX.Y.Z-rc.N` for a pre-release.
+
+The release workflow builds the binaries, tests those exact files on x86_64 and
+aarch64, and publishes them. It runs on pull requests too, without publishing.

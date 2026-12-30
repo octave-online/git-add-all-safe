@@ -5,6 +5,8 @@ pub fn build(b: *std.Build) void {
     // musl, so that the binary is statically linked and runs on any Linux distribution
     const target = b.standardTargetOptions(.{ .default_target = .{ .abi = .musl } });
     const optimize = b.standardOptimizeOption(.{});
+    const strip = b.option(bool, "strip", "Leave out debug information and symbols");
+    const tested_exe = b.option([]const u8, "exe", "Test this binary instead of the one being built");
 
     const libgit2 = buildLibgit2(b, target, optimize);
 
@@ -23,14 +25,24 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .link_libc = true,
+            .strip = strip,
             .imports = &.{.{ .name = "c", .module = c.createModule() }},
         }),
     });
     exe.root_module.linkLibrary(libgit2);
     b.installArtifact(exe);
+    // These must be distributed with the binary
+    const upstream = b.dependency("libgit2", .{});
+    b.getInstallStep().dependOn(&b.addInstallFile(upstream.path("COPYING"), "licenses/libgit2.txt").step);
+    b.getInstallStep().dependOn(&b.addInstallFile(upstream.path("deps/llhttp/LICENSE-MIT"), "licenses/llhttp.txt").step);
 
     const options = b.addOptions();
-    options.addOptionPath("exe", exe.getEmittedBin());
+    if (tested_exe) |path| {
+        options.addOption([]const u8, "exe", path);
+    } else {
+        options.addOptionPath("exe", exe.getEmittedBin());
+    }
+    options.addOption(bool, "prebuilt", tested_exe != null);
 
     const tests = b.addTest(.{
         .root_module = b.createModule(.{
