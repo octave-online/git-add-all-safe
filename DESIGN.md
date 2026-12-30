@@ -1,0 +1,98 @@
+# Design
+
+Why `git-add-all-safe` is built the way it is, and what a change must not break.
+For how to use it, see the [README](README.md).
+
+## Problem
+
+A server runs Git on files that its users control. A user can put a Git
+repository among them, with settings that name commands to run. `git add --all`
+records that repository as a gitlink, and later Git commands start Git inside
+it, which runs those commands.
+
+Turning settings off is not enough: a file filter can have any name, and a
+`.gitmodules` file written by the user can turn submodule checks back on.
+
+## Threat model
+
+| Trusted | Untrusted |
+|---|---|
+| The git directory: config, `info/exclude`, index, objects | Everything in the worktree, including file names |
+| Ignore files outside the worktree, such as `core.excludesFile` | `.git` directories and files below the worktree root |
+| Arguments and environment from the caller | `.gitignore`, `.gitattributes`, `.gitmodules` |
+
+The goal is that staging untrusted files runs nothing, and that the index it
+leaves behind does not lead a later `git commit` or `git merge` to run anything.
+The second part needs `--remove-gitlinks`.
+
+Out of scope: a program that changes the worktree while the tool runs (it can
+make the tool hang), and Git commands other than staging, which the caller has
+to secure.
+
+## Invariants
+
+The tests cover these. Keep it that way.
+
+1. **No processes.** Nothing in the tool or in libgit2 as we build it starts
+   one.
+2. **Nothing inside a nested `.git` is read.** The tool only checks whether
+   `.git` exists, and never stages it.
+3. **No gitlink is ever created or updated.** One that exists is kept unread or
+   removed.
+4. **Tracked files stay tracked,** even inside a nested repository or an ignored
+   directory. A user running `git init` must not delete their saved files.
+5. **libgit2 is only asked about a path when every `.gitignore` above it is a
+   regular file or absent.** It opens them itself, which blocks on a FIFO and
+   follows symlinks.
+6. **All or nothing.** The index is written last, so a failure leaves it as it
+   was.
+7. **File names cannot forge output.** Messages escape anything that is not
+   printable ASCII.
+
+## How it works
+
+`src/main.zig` is the whole tool. It keeps a copy of the old index, empties the
+index, and walks the worktree once.
+
+Each directory is scanned with an `add_new` flag. An ignored directory, a nested
+repository and a `.gitignore` that is not a regular file all turn it off in the
+same way: only tracked files are staged below, and directories without any are
+not entered. A new reason to skip files should use this flag too.
+
+Files are opened relative to their directory without following symlinks, and
+regular files are checked again after opening. Contents are written to the
+object database as they are, with no filters. File times and sizes go into the index so that Git does
+not see unchanged files as modified.
+
+## Decisions
+
+| Decision | Reason | Rejected |
+|---|---|---|
+| Use libgit2 for objects, the index and ignore rules | Reads Git's formats without running Git | A script around Git commands: every command is another way into a nested repository |
+| Let libgit2 match ignore rules, despite its differences from Git | Owning an ignore implementation is too much for a tool this narrow | A matcher in Zig; patching libgit2 |
+| Keep gitlinks unless asked | Submodules are legitimate in a trusted worktree | Removing them by default; never removing them |
+| Skip new files of nested repositories by default | `git add --all` does not save their contents either | Refusing to run, which stops the user from saving anything |
+| Zig, linked statically with musl | One file that runs on any Linux distribution | The system's libgit2 |
+| Build libgit2 from a pinned archive, without HTTPS, SSH or `process.c` | Controls what is in the binary and when it gets security fixes | A third-party Zig package of libgit2, which lagged behind |
+
+## Things that look odd but are deliberate
+
+- Messages are written with libc `write`, and `std_options` in `main.zig` turns
+  off stack traces and signal handling. Zig's standard I/O would put
+  process-spawning code in the binary.
+- `statx` is called directly because Zig cannot translate musl's `struct stat`.
+- The tests commit without `--allow-empty`. When there is nothing to commit,
+  `git commit` prints the status, which is one way it looks into nested
+  repositories.
+- A test asserts that `git commit` after a kept gitlink *does* run the planted
+  commands, and another that `git add --all` does. They show that the attacks in
+  the other tests work.
+
+## Updating libgit2
+
+1. Change the URL and hash in `build.zig.zon`.
+2. Compare `build/sources.zig` with the sources its CMake build selects, and
+   leave out `src/util/unix/process.c`.
+3. Run `zig build test`. If the test of known ignore differences fails, update
+   it and the README.
+4. Check that the upstream code still behaves as invariant 5 assumes.

@@ -73,6 +73,8 @@ tar xzf git-add-all-safe-*.tar.gz
 
 ## Boundaries
 
+[DESIGN.md](DESIGN.md) has the threat model and the reasons behind these.
+
 - The parent repository's configuration, ignore files outside the worktree, and
   object database are trusted. Run from the intended parent repository, not
   from inside an untrusted nested repository.
