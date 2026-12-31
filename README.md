@@ -6,10 +6,12 @@ This tool exists for one purpose: to prevent arbitrary code execution when stagi
 
 `git add` runs arbitrary user code in several different ways, including `core.fsmonitor` and `filter.<name>.clean` in submodules. There is no config option that fully prevents arbitrary code execution.
 
+## Goals
+
 Requirements:
 
 - Airtight against arbitrary code execution, assuming all content in the repo is untrusted
-- Obey `.gitignore` rules
+- Obey `.gitignore` rules (at least as well as libgit2 does)
 
 Nice-to-haves:
 
