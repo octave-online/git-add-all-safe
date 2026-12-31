@@ -35,8 +35,21 @@ It reads the worktree with [libgit2](https://libgit2.org/) instead of Git.
 ## Installing
 
 Each [release](https://github.com/octave-online/git-add-all-safe/releases) has
-binaries for Linux on x86_64 and aarch64 that need no other libraries. To
-download one with the [GitHub CLI](https://cli.github.com/):
+two kinds of Linux binaries for x86_64 and aarch64:
+
+- **Static** (`...-linux.tar.gz`): runs on any distribution and needs no other
+  libraries. It gets libgit2 fixes only with a new release of this tool.
+- **Dynamic** (`...-el9.tar.gz` and so on): uses your operating system's
+  libgit2, so it gets fixes with your system updates.
+
+| Dynamic binary | For | Install first |
+|---|---|---|
+| `el9`, `el10` | AlmaLinux, Rocky Linux, RHEL | `libgit2` from [EPEL](https://docs.fedoraproject.org/en-US/epel/) |
+| `ubuntu-22.04` | Ubuntu 22.04 | `libgit2-1.1` |
+| `ubuntu-24.04` | Ubuntu 24.04 | `libgit2-1.7` |
+| `ubuntu-26.04` | Ubuntu 26.04 | `libgit2-1.9` |
+
+To download the static binary with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh release download v0.1.0 --repo octave-online/git-add-all-safe \
@@ -44,6 +57,9 @@ gh release download v0.1.0 --repo octave-online/git-add-all-safe \
 sha256sum --check --ignore-missing SHA256SUMS
 tar xzf git-add-all-safe-*.tar.gz
 ```
+
+For a dynamic binary, change the pattern, for example to
+`"*-$(uname -m)-el9.tar.gz"`.
 
 ## Usage
 
@@ -121,7 +137,17 @@ With [Zig](https://ziglang.org/) 0.17.1:
 zig build -Doptimize=ReleaseSafe
 ```
 
-The result is `zig-out/bin/git-add-all-safe`.
+The result is `zig-out/bin/git-add-all-safe`, which needs no other libraries.
+
+To use your operating system's libgit2 instead, so that its updates apply to the
+tool, add `-fsys=libgit2`. On AlmaLinux, Rocky Linux and RHEL 9 and 10, first
+install it from [EPEL](https://docs.fedoraproject.org/en-US/epel/):
+
+```sh
+sudo dnf install epel-release
+sudo dnf install libgit2-devel pkgconf-pkg-config
+zig build -Doptimize=ReleaseSafe -fsys=libgit2
+```
 
 ## Contributing
 

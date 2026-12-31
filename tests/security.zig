@@ -232,16 +232,20 @@ test "starts no processes" {
 }
 
 test "has no functions that create processes" {
+    // A dynamically linked binary does not contain libgit2 and what it loads
+    if (options.system_libgit2) return error.SkipZigTest;
+
     var f: Fixture = undefined;
     try f.initEmpty();
     defer f.deinit();
 
-    const symbols = try f.succeed("home", &.{ "nm", "--format=just-symbols", f.exe });
+    const symbols = try f.succeed("home", &.{ "nm", "--portability", f.exe });
     // Release binaries are stripped.  The same source is checked in CI before being stripped.
     if (options.prebuilt and symbols.len == 0) return error.SkipZigTest;
     var lines = std.mem.tokenizeScalar(u8, symbols, '\n');
     var count: usize = 0;
-    while (lines.next()) |symbol| : (count += 1) {
+    while (lines.next()) |line| : (count += 1) {
+        const symbol = line[0 .. std.mem.findScalar(u8, line, ' ') orelse line.len];
         for ([_][]const u8{ "fork", "_Fork", "vfork", "posix_spawn", "posix_spawnp", "system", "popen" }) |banned| {
             try testing.expect(!std.mem.eql(u8, symbol, banned));
         }

@@ -2,24 +2,23 @@ const std = @import("std");
 const sources = @import("build/sources.zig");
 
 pub fn build(b: *std.Build) void {
-    // musl, so that the binary is statically linked and runs on any Linux distribution
-    const target = b.standardTargetOptions(.{ .default_target = .{ .abi = .musl } });
+    // With -fsys=libgit2, the operating system's libgit2 is linked dynamically
+    const system = b.systemIntegrationOption("libgit2", .{});
+    // Otherwise musl, so that the binary is statically linked and runs on any Linux distribution
+    const target = b.standardTargetOptions(.{ .default_target = if (system) .{} else .{ .abi = .musl } });
     const optimize = b.standardOptimizeOption(.{});
     const strip = b.option(bool, "strip", "Leave out debug information and symbols");
     const tested_exe = b.option([]const u8, "exe", "Test this binary instead of the one being built");
-
-    const libgit2 = buildLibgit2(b, target, optimize);
 
     const c = b.addTranslateC(.{
         .root_source_file = b.path("src/c.h"),
         .target = target,
         .optimize = optimize,
     });
-    c.addIncludePath(b.dependency("libgit2", .{}).path("include"));
 
     const exe = b.addExecutable(.{
         .name = "git-add-all-safe",
-        .linkage = .static,
+        .linkage = if (system) null else .static,
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -29,12 +28,17 @@ pub fn build(b: *std.Build) void {
             .imports = &.{.{ .name = "c", .module = c.createModule() }},
         }),
     });
-    exe.root_module.linkLibrary(libgit2);
     b.installArtifact(exe);
-    // These must be distributed with the binary
-    const upstream = b.dependency("libgit2", .{});
-    b.getInstallStep().dependOn(&b.addInstallFile(upstream.path("COPYING"), "licenses/libgit2.txt").step);
-    b.getInstallStep().dependOn(&b.addInstallFile(upstream.path("deps/llhttp/LICENSE-MIT"), "licenses/llhttp.txt").step);
+    if (system) {
+        c.linkSystemLibrary("git2", .{});
+        exe.root_module.linkSystemLibrary("git2", .{});
+    } else if (b.lazyDependency("libgit2", .{})) |upstream| {
+        c.addIncludePath(upstream.path("include"));
+        exe.root_module.linkLibrary(buildLibgit2(b, upstream, target, optimize));
+        // These must be distributed with the binary
+        b.getInstallStep().dependOn(&b.addInstallFile(upstream.path("COPYING"), "licenses/libgit2.txt").step);
+        b.getInstallStep().dependOn(&b.addInstallFile(upstream.path("deps/llhttp/LICENSE-MIT"), "licenses/llhttp.txt").step);
+    }
 
     const options = b.addOptions();
     if (tested_exe) |path| {
@@ -43,6 +47,7 @@ pub fn build(b: *std.Build) void {
         options.addOptionPath("exe", exe.getEmittedBin());
     }
     options.addOption(bool, "prebuilt", tested_exe != null);
+    options.addOption(bool, "system_libgit2", system);
 
     const tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -59,10 +64,10 @@ pub fn build(b: *std.Build) void {
 
 fn buildLibgit2(
     b: *std.Build,
+    upstream: *std.Build.Dependency,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.Optimize,
 ) *std.Build.Step.Compile {
-    const upstream = b.dependency("libgit2", .{});
     const module = b.createModule(.{
         .target = target,
         .optimize = optimize,
