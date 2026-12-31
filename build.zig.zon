@@ -7,6 +7,8 @@
         .libgit2 = .{
             .url = "https://github.com/libgit2/libgit2/archive/refs/tags/v1.9.8.tar.gz",
             .hash = "N-V-__8AAKchOQGNuUF8R28Ju3faPYqJTWGaxujtCND-AZky",
+            // Not needed with -fsys=libgit2
+            .lazy = true,
         },
     },
     .paths = .{

@@ -121,7 +121,17 @@ With [Zig](https://ziglang.org/) 0.17.1:
 zig build -Doptimize=ReleaseSafe
 ```
 
-The result is `zig-out/bin/git-add-all-safe`.
+The result is `zig-out/bin/git-add-all-safe`, which needs no other libraries.
+
+To use your operating system's libgit2 instead, so that its updates apply to the
+tool, add `-fsys=libgit2`. On AlmaLinux, Rocky Linux and RHEL 9 and 10, first
+install it from [EPEL](https://docs.fedoraproject.org/en-US/epel/):
+
+```sh
+sudo dnf install epel-release
+sudo dnf install libgit2-devel pkgconf-pkg-config
+zig build -Doptimize=ReleaseSafe -fsys=libgit2
+```
 
 ## Contributing
 

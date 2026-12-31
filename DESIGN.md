@@ -34,7 +34,7 @@ to secure.
 The tests cover these. Keep it that way.
 
 1. **No processes.** Nothing in the tool or in libgit2 as we build it starts
-   one.
+   one. With `-fsys=libgit2`, this depends on how the OS built it.
 2. **Nothing inside a nested `.git` is read.** The tool only checks whether
    `.git` exists, and never stages it.
 3. **No gitlink is ever created or updated.** One that exists is kept unread or
@@ -64,8 +64,9 @@ regular files are checked again after opening. Contents are written to the
 object database as they are, with no filters. File times and sizes go into the index so that Git does
 not see unchanged files as modified.
 
-The binary is linked statically with musl. libgit2 is compiled as part of the
-build, without HTTPS or SSH support.
+By default the binary is linked statically with musl, and libgit2 is compiled as
+part of the build, without HTTPS or SSH support. With `-fsys=libgit2`, the OS's
+libgit2 is linked dynamically and the archive is not downloaded.
 
 ## Decisions
 
@@ -75,7 +76,8 @@ build, without HTTPS or SSH support.
 | Let libgit2 match ignore rules, despite its differences from Git | Owning an ignore implementation is too much for a tool this narrow | A matcher in Zig; patching libgit2 |
 | Keep gitlinks unless asked | Submodules are legitimate in a trusted worktree | Removing them by default; never removing them |
 | Skip new files of nested repositories by default | `git add --all` does not save their contents either | Refusing to run, which stops the user from saving anything |
-| Zig, linked statically with musl | One file that runs on any Linux distribution | The system's libgit2 |
+| Release binaries linked statically with musl | One file that runs on any Linux distribution | A release per OS version |
+| Also support the system's libgit2 | Servers get its fixes with OS updates | Only the pinned archive; only the system's |
 | Build libgit2 from a pinned archive, without HTTPS, SSH or `process.c` | Controls what is in the binary and when it gets security fixes | A third-party Zig package of libgit2, which lagged behind |
 
 ## Things that look odd but are deliberate
@@ -95,6 +97,11 @@ build, without HTTPS or SSH support.
 
 `zig build test` needs `git`, `strace`, `mkfifo` and `nm`. To build for another
 architecture, add for example `-Dtarget=x86_64-linux-musl`.
+
+CI also tests with `-fsys=libgit2` on AlmaLinux 9. That skips the test for
+process-starting functions, because libgit2 is not part of the binary. To check
+a system library, look through `nm --dynamic --undefined-only` on it for `exec`,
+`fork`, `posix_spawn`, `popen` and `system`.
 
 ## Releasing
 
