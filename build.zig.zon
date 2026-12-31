@@ -1,0 +1,21 @@
+.{
+    .name = .git_add_all_safe,
+    .version = "0.1.0",
+    .fingerprint = 0x4ca9bb5d6698bf2c,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .libgit2 = .{
+            .url = "https://github.com/libgit2/libgit2/archive/refs/tags/v1.9.8.tar.gz",
+            .hash = "N-V-__8AAKchOQGNuUF8R28Ju3faPYqJTWGaxujtCND-AZky",
+        },
+    },
+    .paths = .{
+        "LICENSE",
+        "README.md",
+        "build",
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "tests",
+    },
+}

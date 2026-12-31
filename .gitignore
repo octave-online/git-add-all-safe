@@ -1,1 +1,3 @@
-/git-add-all-safe
+/.zig-cache/
+/zig-out/
+/zig-pkg/
