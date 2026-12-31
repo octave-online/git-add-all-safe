@@ -24,51 +24,19 @@ Non-Goals:
 - Complete feature parity with `git add`
 - Support for submodules
 
-## AI-generated README content follows: REWRITE THIS BEFORE FIRST RELEASE
+## What it does
 
-Stage a worktree containing untrusted files without running Git commands,
-filters, hooks, fsmonitor programs, or other child processes.
+`git-add-all-safe` is a replacement for `git add --all` that never runs another
+program: no Git commands, filters, hooks or fsmonitor programs. It saves new,
+changed and deleted files to the index, including symlinks and executable bits.
 
-`git add --all` can record a nested repository as a gitlink. On later runs,
-Git may inspect that submodule using a child Git process, which can read the
-nested repository's configuration and execute attacker-controlled commands.
-Disabling a few Git configuration options is not a reliable isolation boundary.
-
-This tool uses [libgit2](https://libgit2.org/) to scan the entire worktree,
-write raw blobs, and rebuild the index. It stages additions, changes,
-deletions, symlinks, executable bits, and file/directory replacements. The
-index is written only after the whole scan succeeds.
-
-## Usage
-
-```
-git-add-all-safe [--include-nested-repos] [--remove-gitlinks]
-```
-
-Run it inside the trusted repository, in place of `git add --all`. It takes no
-paths: it always stages the whole worktree.
-
-A nested repository is a directory below the worktree root that contains a
-`.git` file or directory. By default its new files are not staged. Files in it
-that are already tracked stay tracked, including changes and deletions.
-
-- `--include-nested-repos` also stages the new files of nested repositories, as
-  plain files. `.git` itself is never staged.
-- `--remove-gitlinks` removes gitlinks (submodules) from the index. Without it,
-  they are kept as they are.
-
-**If you run `git commit`, `git merge` or `git status` afterwards on untrusted
-files, use `--remove-gitlinks`.** For a gitlink, those commands look into the
-nested repository and can run the commands configured there.
-
-Warnings are written to standard error and do not change the exit code, which
-is 0 on success, 1 on failure, and 2 for wrong arguments.
+It reads the worktree with [libgit2](https://libgit2.org/) instead of Git.
 
 ## Installing
 
 Each [release](https://github.com/octave-online/git-add-all-safe/releases) has
-statically linked Linux binaries for x86_64 and aarch64 and a `SHA256SUMS`
-file. With the [GitHub CLI](https://cli.github.com/):
+binaries for Linux on x86_64 and aarch64 that need no other libraries. To
+download one with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh release download v0.1.0 --repo octave-online/git-add-all-safe \
@@ -77,57 +45,85 @@ sha256sum --check --ignore-missing SHA256SUMS
 tar xzf git-add-all-safe-*.tar.gz
 ```
 
+## Usage
+
+Inside your repository, run this in place of `git add --all`:
+
+```sh
+git-add-all-safe --remove-gitlinks
+git commit -m "Save files"
+```
+
+It always stages the whole worktree, so it takes no file names.
+
+| Option | Effect |
+|---|---|
+| `--remove-gitlinks` | Remove gitlinks (submodules) from the index. Without it, they are kept as they are. |
+| `--include-nested-repos` | Also stage the new files of nested repositories. |
+
+**Use `--remove-gitlinks` if you run other Git commands afterwards**, unless you
+trust every submodule. For a gitlink, `git commit`, `git merge` and
+`git status` look into the nested repository and can run the commands configured
+there.
+
+### Nested repositories
+
+A nested repository is a directory below the top of your repository that has its
+own `.git`. Its new files are skipped, with a warning:
+
+```
+git-add-all-safe: warning: "sub": nested Git repository; its new files are not staged
+```
+
+Files in it that are already tracked stay tracked, and their changes and
+deletions are staged. With `--include-nested-repos`, its new files are staged as
+ordinary files. Nothing inside `.git` is ever staged.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. There may be warnings on standard error. |
+| 1 | Failure. The index is unchanged. |
+| 2 | Wrong arguments. |
+
 ## Differences from `git add --all`
 
-- Nested repositories and gitlinks are handled as described above. Gitlinks are
-  never added or updated.
-- Blob contents are staged exactly as they appear on disk. `.gitattributes`
-  filters, Git LFS, `working-tree-encoding`, and line-ending conversions are
-  not applied.
-- The index is rebuilt. Intent-to-add, skip-worktree, assume-unchanged and
-  other index flags are not preserved. Merge conflicts are resolved with the
-  file in the worktree.
-- A `.gitignore` that is not a regular file (for example a FIFO, a symlink or a
-  directory) is not opened. New files in its directory and below are not
-  staged, and a warning is printed.
-- Ignore rules are matched by libgit2, which ignores some files that Git does
-  not. These files are **silently left out**:
-  - a `!` rule without wildcards that overrides a rule from another file, such
-    as `!keep.log` in a subdirectory when the root `.gitignore` has `*.log`;
-  - a symlink to a directory that matches a rule for directories, such as
-    `link/`.
+- Submodules are not supported: gitlinks are never added or updated.
+- `.gitattributes` is not applied. Files are staged exactly as they are on disk,
+  with no filters, Git LFS, encoding or line-ending conversion.
+- Intent-to-add, skip-worktree, assume-unchanged and other index flags are lost.
+  Merge conflicts are resolved with the file in the worktree.
+- A `.gitignore` that is not a regular file, such as a symlink, is not read. New
+  files in its directory and below are skipped, with a warning.
+- Some files are ignored that Git would stage, **without a warning**:
+  - files matched by a `!` rule without wildcards that overrides a rule from
+    another file, such as `!keep.log` in a subdirectory when the top
+    `.gitignore` has `*.log`;
+  - symlinks to directories that match a directory rule, such as `link/`.
+- Special files, such as sockets and FIFOs, are skipped.
 
-## Boundaries
+## Using it safely
 
-- The parent repository's configuration, ignore files outside the worktree, and
-  object database are trusted. Run from the intended parent repository, not
-  from inside an untrusted nested repository.
-- The worktree and index should not be modified while this runs. A program that
-  replaces a `.gitignore` with a FIFO at just the wrong moment can make the
-  tool hang, leaving the index unchanged. **Callers should set a time limit.**
-- Filesystem errors abort the operation; unreferenced blobs may remain.
-- The tool does not read through symlinks, and does not stage special files such as
-  sockets or FIFOs. Later Git operations are outside its security boundary.
+- Run it from a repository you trust, not from inside a nested repository that
+  you don't. It trusts your Git directory and the ignore files outside the
+  worktree.
+- **Set a time limit.** A program that changes the worktree while the tool runs
+  can make it hang.
+- It only makes staging safe. Securing the other Git commands you run is up to
+  you.
 
-## Building
+## Building from source
 
-Requires [Zig](https://ziglang.org/) 0.17.1. libgit2 is downloaded and compiled
-as part of the build, without HTTPS or SSH support.
+With [Zig](https://ziglang.org/) 0.17.1:
 
 ```sh
 zig build -Doptimize=ReleaseSafe
 ```
 
-The result is a statically linked Linux binary,
-`zig-out/bin/git-add-all-safe`. To build for another architecture, add for
-example `-Dtarget=x86_64-linux-musl`.
+The result is `zig-out/bin/git-add-all-safe`.
 
-`zig build test` also requires `git`, `strace`, `mkfifo` and `nm`.
+## Contributing
 
-## Releasing
-
-1. Set `.version` in `build.zig.zon` and merge it.
-2. Push a tag `vX.Y.Z` with that version, or `vX.Y.Z-rc.N` for a pre-release.
-
-The release workflow builds the binaries, tests those exact files on x86_64 and
-aarch64, and publishes them. It runs on pull requests too, without publishing.
+[DESIGN.md](DESIGN.md) explains how the tool works and why, and how to test and
+release it.
