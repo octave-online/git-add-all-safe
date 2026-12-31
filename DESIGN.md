@@ -98,6 +98,7 @@ libgit2 is linked dynamically and the archive is not downloaded.
 | Skip new files of nested repositories by default | `git add --all` does not save their contents either | Refusing to run, which stops the user from saving anything |
 | Release a binary linked statically with musl | One file that runs on any Linux distribution | Only binaries per OS version |
 | Also release binaries using each OS's libgit2 | Servers get its fixes with OS updates | Only the static binary; only the OS builds |
+| Put both static binaries in one npm package | `npm ci` installs a pinned binary, the same one in development and production | Asking users to put it on `PATH`; an install script that downloads it |
 | Build libgit2 from a pinned archive, without HTTPS, SSH or `process.c` | Controls what is in the binary and when it gets security fixes | A third-party Zig package of libgit2, which lagged behind |
 
 ## Things that look odd but are deliberate
@@ -132,11 +133,18 @@ The release workflow builds the binaries, tests those exact files on x86_64 and
 aarch64, and publishes them. It runs on pull requests and pushes to `main` too,
 without publishing.
 
+The release has the npm package as a `.tgz`, made by `npm/pack.sh` from the
+tested static binaries. Publishing it to npm is a manual step: download it and
+run `npm publish` on the file. A pre-release needs `--tag rc`.
+
 Dynamic binaries are built with `-Dcpu=baseline`; without it Zig targets the CPU
 of the build machine. To add or drop an OS, change the `system` matrix, the file
 count in the `collect` job, and the table in the README.
 
 ## Updating libgit2
+
+The static binaries, including those on npm, get libgit2's fixes only through a
+new release, so watch for its security releases.
 
 1. Change the URL and hash in `build.zig.zon`.
 2. Compare `build/sources.zig` with the sources its CMake build selects, and
