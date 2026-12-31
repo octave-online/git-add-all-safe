@@ -154,7 +154,7 @@ jobs:
       - name: Test the binary installed by npm
         run: |
           npm install --prefix installed ./dist/*.tgz
-          exe=$(cd installed && node -p 'require("git-add-all-safe")')
+          exe=$(cd installed && node -p 'require("git-add-all-safe").getStaticBinaryPath()')
           zig build test -Dexe="$exe" --summary all
 
   # Linked dynamically with each operating system's libgit2
