@@ -31,10 +31,25 @@ two kinds of Linux binaries for x86_64 and aarch64:
 | `ubuntu-24.04` | Ubuntu 24.04 | `libgit2-1.7` |
 | `ubuntu-26.04` | Ubuntu 26.04 | `libgit2-1.9` |
 
+The static binaries are also on npm, for Node.js programs:
+
+```sh
+npm install --save-exact git-add-all-safe
+```
+
+`require("git-add-all-safe")` is the path of the binary for this machine:
+
+```js
+const { execFile } = require("child_process");
+const gitAddAllSafe = require("git-add-all-safe");
+
+execFile(gitAddAllSafe, ["--remove-gitlinks"], { cwd: repository, timeout: 30000, killSignal: "SIGKILL" }, callback);
+```
+
 To download the static binary with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh release download v0.1.0 --repo octave-online/git-add-all-safe \
+gh release download v0.1.1 --repo octave-online/git-add-all-safe \
     --pattern "*-$(uname -m)-linux.tar.gz" --pattern SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 tar xzf git-add-all-safe-*.tar.gz

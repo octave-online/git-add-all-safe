@@ -1,0 +1,15 @@
+{
+  "name": "git-add-all-safe",
+  "version": "0.0.0",
+  "description": "A replacement for \"git add --all\" that never runs another program",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/octave-online/git-add-all-safe.git"
+  },
+  "main": "index.js",
+  "files": [
+    "bin",
+    "licenses"
+  ]
+}
