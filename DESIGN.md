@@ -1,7 +1,27 @@
 # Design
 
 Why `git-add-all-safe` is built the way it is, and what a change must not break.
-For the goals and how to use it, see the [README](README.md).
+For how to use it, see the [README](README.md).
+
+## Goals
+
+This section describes the "north star" guiding the project, not necesarily what is actually implemented.
+
+Requirements:
+
+- Airtight against arbitrary code execution, assuming all content in the repo is untrusted
+- Obey `.gitignore` rules (at least as well as libgit2 does)
+
+Nice-to-haves:
+
+- Drop-in replacement for `git add --all`
+- Avoid walking symlinks
+- Obey `.gitattributes` rules
+
+Non-Goals:
+
+- Complete feature parity with `git add`
+- Support for submodules
 
 ## Problem
 
