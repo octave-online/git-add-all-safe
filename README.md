@@ -6,24 +6,6 @@ This tool exists for one purpose: to prevent arbitrary code execution when stagi
 
 `git add` runs arbitrary user code in several different ways, including `core.fsmonitor` and `filter.<name>.clean` in submodules. There is no config option that fully prevents arbitrary code execution.
 
-## Goals
-
-Requirements:
-
-- Airtight against arbitrary code execution, assuming all content in the repo is untrusted
-- Obey `.gitignore` rules (at least as well as libgit2 does)
-
-Nice-to-haves:
-
-- Drop-in replacement for `git add --all`
-- Avoid walking symlinks
-- Obey `.gitattributes` rules
-
-Non-Goals:
-
-- Complete feature parity with `git add`
-- Support for submodules
-
 ## What it does
 
 `git-add-all-safe` is a replacement for `git add --all` that never runs another
@@ -153,3 +135,6 @@ zig build -Doptimize=ReleaseSafe -fsys=libgit2
 
 [DESIGN.md](DESIGN.md) explains how the tool works and why, and how to test and
 release it.
+
+This tool was primarily written and reviewed by GitHub Copilot, Claude Opus 5.6,
+Claude Sonnet 5.6, and Gemini Pro Latest.
