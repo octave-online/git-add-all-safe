@@ -237,6 +237,8 @@ test "has no functions that create processes" {
     defer f.deinit();
 
     const symbols = try f.succeed("home", &.{ "nm", "--format=just-symbols", f.exe });
+    // Release binaries are stripped.  The same source is checked in CI before being stripped.
+    if (options.prebuilt and symbols.len == 0) return error.SkipZigTest;
     var lines = std.mem.tokenizeScalar(u8, symbols, '\n');
     var count: usize = 0;
     while (lines.next()) |symbol| : (count += 1) {

@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # Builds and tests the release files without publishing them
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          use-cache: false
+      - name: Choose the version
+        run: |
+          version=$(sed -n 's/^ *\.version = "\(.*\)",$/\1/p' build.zig.zon)
+          test -n "$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag=$GITHUB_REF_NAME
+            if [ "${tag%-rc.*}" != "v$version" ]; then
+              echo "::error::Tag $tag does not match version $version in build.zig.zon"
+              exit 1
+            fi
+          else
+            tag=v$version
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          zig=$(dirname "$(readlink -f "$(command -v zig)")")
+          mkdir dist
+          for arch in x86_64 aarch64; do
+            name=git-add-all-safe-$TAG-$arch-linux
+            zig build -Dtarget=$arch-linux-musl -Doptimize=ReleaseSafe -Dstrip=true -p out/$arch
+
+            # Statically linked binaries do not ask for a program interpreter
+            headers=$(readelf --program-headers out/$arch/bin/git-add-all-safe)
+            if grep -q INTERP <<< "$headers"; then
+              echo "::error::The $arch binary is not statically linked"
+              exit 1
+            fi
+
+            mkdir $name
+            cp out/$arch/bin/git-add-all-safe LICENSE README.md $name/
+            cp -r out/$arch/licenses $name/
+            cp "$zig/LICENSE" $name/licenses/zig.txt
+            cp "$zig/lib/libc/musl/COPYRIGHT" $name/licenses/musl.txt
+            tar --owner=0 --group=0 -czf dist/$name.tar.gz $name
+          done
+          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          use-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Install strace
+        run: sudo apt-get update && sudo apt-get install --yes strace
+      - name: Test the release binary
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          mkdir unpacked
+          tar -xzf dist/*-${{ matrix.arch }}-linux.tar.gz -C unpacked
+          exe=$(echo unpacked/*/git-add-all-safe)
+          zig build test -Dexe="$exe" --summary all
+
+  publish:
+    needs: test
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      # Assets are attached to a draft, because an immutable release cannot be changed
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          flags=()
+          if [[ $GITHUB_REF_NAME == *-rc.* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes "${flags[@]}"
+          gh release edit "$GITHUB_REF_NAME" --draft=false
