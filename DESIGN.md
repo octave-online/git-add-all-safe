@@ -76,8 +76,8 @@ libgit2 is linked dynamically and the archive is not downloaded.
 | Let libgit2 match ignore rules, despite its differences from Git | Owning an ignore implementation is too much for a tool this narrow | A matcher in Zig; patching libgit2 |
 | Keep gitlinks unless asked | Submodules are legitimate in a trusted worktree | Removing them by default; never removing them |
 | Skip new files of nested repositories by default | `git add --all` does not save their contents either | Refusing to run, which stops the user from saving anything |
-| Release binaries linked statically with musl | One file that runs on any Linux distribution | A release per OS version |
-| Also support the system's libgit2 | Servers get its fixes with OS updates | Only the pinned archive; only the system's |
+| Release a binary linked statically with musl | One file that runs on any Linux distribution | Only binaries per OS version |
+| Also release binaries using each OS's libgit2 | Servers get its fixes with OS updates | Only the static binary; only the OS builds |
 | Build libgit2 from a pinned archive, without HTTPS, SSH or `process.c` | Controls what is in the binary and when it gets security fixes | A third-party Zig package of libgit2, which lagged behind |
 
 ## Things that look odd but are deliberate
@@ -98,9 +98,9 @@ libgit2 is linked dynamically and the archive is not downloaded.
 `zig build test` needs `git`, `strace`, `mkfifo` and `nm`. To build for another
 architecture, add for example `-Dtarget=x86_64-linux-musl`.
 
-CI also tests with `-fsys=libgit2` on AlmaLinux 9. That skips the test for
-process-starting functions, because libgit2 is not part of the binary. To check
-a system library, look through `nm --dynamic --undefined-only` on it for `exec`,
+The release workflow also tests with `-fsys=libgit2` on each OS it releases for.
+That skips the test for process-starting functions, because libgit2 is not part
+of the binary. To check a system library, look through `nm --dynamic --undefined-only` on it for `exec`,
 `fork`, `posix_spawn`, `popen` and `system`.
 
 ## Releasing
@@ -109,7 +109,12 @@ a system library, look through `nm --dynamic --undefined-only` on it for `exec`,
 2. Push a tag `vX.Y.Z` with that version, or `vX.Y.Z-rc.N` for a pre-release.
 
 The release workflow builds the binaries, tests those exact files on x86_64 and
-aarch64, and publishes them. It runs on pull requests too, without publishing.
+aarch64, and publishes them. It runs on pull requests and pushes to `main` too,
+without publishing.
+
+Dynamic binaries are built with `-Dcpu=baseline`; without it Zig targets the CPU
+of the build machine. To add or drop an OS, change the `system` matrix, the file
+count in the `collect` job, and the table in the README.
 
 ## Updating libgit2
 
