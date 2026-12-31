@@ -1,7 +1,7 @@
 # Design
 
 Why `git-add-all-safe` is built the way it is, and what a change must not break.
-For how to use it, see the [README](README.md).
+For the goals and how to use it, see the [README](README.md).
 
 ## Problem
 
@@ -45,7 +45,7 @@ The tests cover these. Keep it that way.
    regular file or absent.** It opens them itself, which blocks on a FIFO and
    follows symlinks.
 6. **All or nothing.** The index is written last, so a failure leaves it as it
-   was.
+   was. Objects already written stay, unreferenced.
 7. **File names cannot forge output.** Messages escape anything that is not
    printable ASCII.
 
@@ -63,6 +63,9 @@ Files are opened relative to their directory without following symlinks, and
 regular files are checked again after opening. Contents are written to the
 object database as they are, with no filters. File times and sizes go into the index so that Git does
 not see unchanged files as modified.
+
+The binary is linked statically with musl. libgit2 is compiled as part of the
+build, without HTTPS or SSH support.
 
 ## Decisions
 
@@ -87,6 +90,19 @@ not see unchanged files as modified.
 - A test asserts that `git commit` after a kept gitlink *does* run the planted
   commands, and another that `git add --all` does. They show that the attacks in
   the other tests work.
+
+## Testing
+
+`zig build test` needs `git`, `strace`, `mkfifo` and `nm`. To build for another
+architecture, add for example `-Dtarget=x86_64-linux-musl`.
+
+## Releasing
+
+1. Set `.version` in `build.zig.zon` and merge it.
+2. Push a tag `vX.Y.Z` with that version, or `vX.Y.Z-rc.N` for a pre-release.
+
+The release workflow builds the binaries, tests those exact files on x86_64 and
+aarch64, and publishes them. It runs on pull requests too, without publishing.
 
 ## Updating libgit2
 
