@@ -1,5 +1,29 @@
 # git-add-all-safe
 
+## Motivation
+
+This tool exists for one purpose: to prevent arbitrary code execution when staging files in an untrusted git repository.
+
+`git add` runs arbitrary user code in several different ways, including `core.fsmonitor` and `filter.<name>.clean` in submodules. There is no config option that fully prevents arbitrary code execution.
+
+Requirements:
+
+- Airtight against arbitrary code execution, assuming all content in the repo is untrusted
+- Obey `.gitignore` rules
+
+Nice-to-haves:
+
+- Drop-in replacement for `git add --all`
+- Avoid walking symlinks
+- Obey `.gitattributes` rules
+
+Non-Goals:
+
+- Complete feature parity with `git add`
+- Support for submodules
+
+## AI-generated README content follows: REWRITE THIS BEFORE FIRST RELEASE
+
 Stage a worktree containing untrusted files without running Git commands,
 filters, hooks, fsmonitor programs, or other child processes.
 
