@@ -1,6 +1,6 @@
 .{
     .name = .git_add_all_safe,
-    .version = "0.1.1",
+    .version = "0.1.2",
     .fingerprint = 0x4ca9bb5d6698bf2c,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

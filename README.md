@@ -37,19 +37,19 @@ The static binaries are also on npm, for Node.js programs:
 npm install --save-exact git-add-all-safe
 ```
 
-`require("git-add-all-safe")` is the path of the binary for this machine:
+`getStaticBinaryPath()` returns the path of the binary for this machine:
 
 ```js
 const { execFile } = require("child_process");
-const gitAddAllSafe = require("git-add-all-safe");
+const { getStaticBinaryPath } = require("git-add-all-safe");
 
-execFile(gitAddAllSafe, ["--remove-gitlinks"], { cwd: repository, timeout: 30000, killSignal: "SIGKILL" }, callback);
+execFile(getStaticBinaryPath(), ["--remove-gitlinks"], { cwd: repository, timeout: 30000 }, callback);
 ```
 
 To download the static binary with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh release download v0.1.1 --repo octave-online/git-add-all-safe \
+gh release download v0.1.2 --repo octave-online/git-add-all-safe \
     --pattern "*-$(uname -m)-linux.tar.gz" --pattern SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 tar xzf git-add-all-safe-*.tar.gz
