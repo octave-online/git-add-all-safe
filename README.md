@@ -1,5 +1,8 @@
 # git-add-all-safe
 
+[![CI](https://github.com/octave-online/git-add-all-safe/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/octave-online/git-add-all-safe/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/git-add-all-safe)](https://www.npmjs.com/package/git-add-all-safe)
+
 ## Motivation
 
 This tool exists for one purpose: to prevent arbitrary code execution when staging files in an untrusted git repository.
